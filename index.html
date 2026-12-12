@@ -1544,7 +1544,7 @@ function openSubjective(n, ids){
   $('#main').innerHTML = `<div style="padding:16px 16px 40px">
     <div class="meta" style="font-size:12.5px;color:var(--sub)">${subjType(n).name} · 第 ${n} 题 · ${q.p} 分</div>
     <div style="font-size:16.5px;line-height:1.7;margin-top:10px;white-space:pre-wrap">${esc(q.s)}</div>
-    <div class="subj-answer"><b style="color:var(--text)">参考答案</b>${(q.a||"答案待补充。").split("\n").map(function(t){return '<p style="margin:7px 0 0">'+esc(t)+'</p>';}).join("")}<span style="display:block;margin-top:10px;font-size:12px;color:var(--sub)">${q.of ? "雨课堂官方参考答案（含采分点、考点溯源、易错点）" : "按教材通用表述整理，非雨课堂官方采分点"}</span></div>
+    <div class="subj-answer"><b style="color:var(--text)">参考答案</b>${String(q.a||"答案待补充。").replace(/^【参考答案】/,"").split("\n").map(function(t){return '<p style="margin:7px 0 0">'+esc(t)+'</p>';}).join("")}<span style="display:block;margin-top:10px;font-size:12px;color:var(--sub)">${q.of ? "雨课堂官方参考答案（含采分点、考点溯源、易错点）" : "按教材通用表述整理，非雨课堂官方采分点"}</span></div>
     <button class="btn" id="subjMark" style="margin-top:16px">${d?'✓ 已掌握 · 点击取消':'标记为已掌握'}</button>
     <div class="subj-nav">
       <button id="subjPrev" ${idx<=0?'disabled style="opacity:.4"':''}>上一题</button>
