@@ -1466,7 +1466,7 @@ function renderMe(){
       <div class="row" id="clearAll"><div class="l" style="color:var(--red)">清空全部作答记录</div><div class="r">›</div></div>
     </div>
     <div class="hint">数据保存在本机浏览器；换设备或清理浏览器数据会丢失。</div>
-    <div class="hint" style="text-align:center;padding-top:24px">口腔解剖生理学刷题 v1.0 · 共 ${BANK.sets.reduce((a,s)=>a+s.questions.length,0)} 题</div>
+    <div class="hint" style="text-align:center;padding-top:24px">药理学刷题 v1.0 · 共 ${BANK.sets.reduce((a,s)=>a+s.questions.length,0)} 题</div>
   </div>`;
   $('#bottom').style.display='none';
   document.querySelectorAll('#main [data-theme]').forEach(b=>b.onclick=()=>{ st.theme=b.dataset.theme; save(); applyTheme(); renderMe(); });
@@ -1489,7 +1489,7 @@ function renderMe(){
     const cell=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
     const csv='\uFEFF'+rows.map(r=>r.map(cell).join(',')).join('\r\n');
     const d=new Date(), p=n=>String(n).padStart(2,'0');
-    const name=`口腔解剖生理学_累积错题_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}.csv`;
+    const name=`药理学_累积错题_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}.csv`;
     const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
     const url=URL.createObjectURL(blob);
     const a=document.createElement('a'); a.href=url; a.download=name;
@@ -1562,7 +1562,7 @@ function renderSubjective(type){
         <div class="sb">含参考答案 · 点开可查看并标记掌握</div>
       </div>`;}).join('')}
     </div>`).join('') || '<div class="empty">当前筛选下没有题目</div>'}
-    <div class="hint" style="padding-bottom:24px">来自雨课堂「口腔解剖生理学练习（主观题）」共 90 题；答案暂未录入。</div>
+    <div class="hint" style="padding-bottom:24px">共 ${SUBJECTIVE.length} 道简答题，参考答案取自题库原文，点开即可对照。</div>
   </div>`;
   $('#bottom').style.display='none';
   document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>renderSubjective(b.dataset.st));
