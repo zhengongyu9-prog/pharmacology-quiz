@@ -353,6 +353,24 @@ html[data-theme="dark"] .stat-icon.p{background:rgba(167,139,250,.16)}
 .typetile:active{transform:scale(.98)}
 mark{background:var(--amber-soft);color:inherit;border-radius:3px;padding:0 1px}
 .sub-chip{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:8px;background:var(--primary-soft);color:var(--primary)}
+
+/* ===== 增强功能（吸收自题库站点） ===== */
+.qgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+.qtile{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 10px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:1px;text-align:left;cursor:pointer}
+.qtile b{font-size:20px;font-weight:800;line-height:1.15;color:var(--text)}
+.qtile span{font-size:11.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qtile.hot{background:var(--primary-soft);border-color:transparent}
+.qtile.hot b,.qtile.hot span{color:var(--primary)}
+.note-card{margin-top:12px;background:var(--amber-soft);border-radius:14px;padding:11px 14px;font-size:13.5px;line-height:1.7}
+.note-card b{display:block;font-size:11px;letter-spacing:.6px;color:var(--amber);margin-bottom:3px}
+.note-card div{white-space:pre-wrap}
+.rank{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);font-size:13.5px;cursor:pointer}
+.rank .n{width:20px;flex:0 0 20px;color:var(--sub);font-weight:700}
+.rank .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank .v{font-weight:700;flex:0 0 auto}
+.rank:last-child{border-bottom:0}
+@media(max-width:560px){.qgrid{grid-template-columns:repeat(2,1fr)}}
+
 </style>
 </head>
 <body>
@@ -405,7 +423,7 @@ const SUBJECTIVE = [{"n":1641,"p":2,"s":"药理学的学科任务是什么？","
 
 /* ---------- 存储 ---------- */
 function defaults(){
-  return {v:2, records:{}, wrong:{}, errs:{}, marks:{}, daily:{}, last:{}, hist:[], settings:{theme:'auto', font:16, goal:30}, exam:{}, subjective:{}};
+  return {v:3, records:{}, wrong:{}, errs:{}, marks:{}, daily:{}, last:{}, hist:[], settings:{theme:'auto', font:16, goal:30}, exam:{}, subjective:{}, review:{}, notes:{}};
 }
 function load(){
   try{
@@ -444,7 +462,10 @@ function load(){
 }
 let store = load();
 function save(){ try{ localStorage.setItem(LSKEY, JSON.stringify(store)); }catch(e){} }
-function getSet(id){ return BANK.sets.find(s=>s.id===id) || VSETS.find(s=>s.id===id) || BANK.sets.find(s=>s.id===(QOWNER[id]||'')); }
+function getSet(id){
+  if(VSET_TMP && VSET_TMP.id===id) return VSET_TMP;
+  return BANK.sets.find(s=>s.id===id) || VSETS.find(s=>s.id===id) || BANK.sets.find(s=>s.id===(QOWNER[id]||''));
+}
 function recs(id){ return store.records[id] || (store.records[id]={}); }
 function examRec(){ return store.exam[S.set] || (store.exam[S.set]={}); }
 /* 考试用独立作答记录，避免和平时练习的成绩混在一起；复看成绩时读快照 */
@@ -579,7 +600,14 @@ function renderHome(){
     <div class="streak"><b>${streak()}</b><span>连续打卡</span></div>
   </div>
 
-  <div class="searchbox" id="searchEntry"><span>🔍</span><span>搜索题干 / 选项关键词</span></div>`;
+  <section class="qgrid">
+    <button class="qtile ${rvDueCount()?'hot':''}" id="qReview"><b>${rvDueCount()}</b><span>今日复习</span></button>
+    <button class="qtile" id="qFilter"><b>⚙</b><span>筛选练习</span></button>
+    <button class="qtile" id="qWeak"><b>⚡</b><span>薄弱分析</span></button>
+    <button class="qtile" id="qNotes"><b>${Object.keys(store.notes||{}).length}</b><span>我的笔记</span></button>
+  </section>
+
+  <div class="searchbox" id="searchEntry"><span>🔍</span><span>搜索题干 / 选项 / 解析 / 笔记（空格分多词）</span></div>`;
 
   const lastId = Object.keys(store.last).pop();
   if(lastId && getSet(lastId)){
@@ -649,6 +677,10 @@ function renderHome(){
   const hsub=$('#heroSubj');
   if(hsub) hsub.onclick=()=>renderSubjective();
   $('#searchEntry').onclick = renderSearch;
+  const _qr=$('#qReview'); if(_qr) _qr.onclick=startReview;
+  const _qf=$('#qFilter'); if(_qf) _qf.onclick=renderFilter;
+  const _qw=$('#qWeak'); if(_qw) _qw.onclick=renderWeak;
+  const _qn=$('#qNotes'); if(_qn) _qn.onclick=renderNotes;
   document.querySelectorAll('[data-subjtype]').forEach(el=>el.onclick=()=>renderSubjective(el.dataset.subjtype));
   $('#homeKpis').onclick = renderStats;
   const cc=$('#contCard'); if(cc) cc.onclick=()=>{
@@ -757,6 +789,8 @@ function renderQuiz(){
   <div class="progress"><i style="width:${(S.pos+1)/total*100}%"></i></div>
   <div class="qkpis">${(()=>{const all=Object.values(curRec()).filter(x=>x&&x.sel);const graded=all.filter(x=>x.ok!==null&&x.ok!==undefined);const a=all.length,right=graded.filter(x=>x.ok).length;return `<div><b>${a}</b>已答</div><div class="ok"><b>${right}</b>答对</div><div class="bad"><b>${(S.mode==='exam'&&!S.submitted)?'—':a-right}</b>答错</div><div><b>${graded.length?Math.round(right/graded.length*100)+'%':'—'}</b>正确率</div>`;})()}</div>
   <div class="stem">${esc(q.stem)}</div>`;
+  const _nt = noteOf(S.set,q.n);
+  if(_nt) html += `<div class="note-card"><b>我的笔记</b><div>${esc(_nt)}</div></div>`;
 
   if(q.type==='judge'){
     const right=q.answer;
@@ -826,14 +860,16 @@ function renderBottom(){
   }
   bin.innerHTML = `<button class="btn small" id="bPrev">‹</button>
     <button class="btn" id="bSheet">答题卡</button>
+    <button class="btn small" id="bNote" title="写笔记">✎</button>
     <button class="btn small" id="bNext">›</button>`;
   $('#bPrev').onclick=()=>go(-1); $('#bNext').onclick=()=>go(1); $('#bSheet').onclick=openAnswerSheet;
+  const _bn=$('#bNote'); if(_bn) _bn.onclick=()=>openNoteSheet(S.set,curQ().n);
 }
 
 function go(step){
   const n=S.pos+step;
   if(n<0||n>=S.list.length) return;
-  S.pos=n; store.last[S.set]=n; save(); renderQuiz();
+  S.pos=n; if(String(S.set).slice(0,2)!=='__') store.last[S.set]=n; save(); renderQuiz();
 }
 
 /* ---------- 作答 ---------- */
@@ -862,6 +898,7 @@ function answer(val){
 
   const ok = judge(q,val);
   curRec()[q.n]={sel:val, ok: S.mode==='exam'? null : ok};
+  if(S.mode!=='exam') rvBump(S.set,q.n,ok);
   if(S.mode!=='exam'){
     bumpDaily(ok);
     // 只有「待消除」自己入口进来做题，答对才移出待消除；其他入口答对不消除
@@ -875,7 +912,7 @@ function confirmMulti(){
   if(!r||!Array.isArray(r.sel)||!r.sel.length) return;
   const ok=judge(q,r.sel);
   r.ok = S.mode==='exam'? null : ok;
-  if(S.mode!=='exam'){ bumpDaily(ok); if(!ok) addWrong(S.set,q.n); else if(S.fromWrong) removeWrong(S.set,q.n); }
+  if(S.mode!=='exam'){ bumpDaily(ok); rvBump(S.set,q.n,ok); if(!ok) addWrong(S.set,q.n); else if(S.fromWrong) removeWrong(S.set,q.n); }
   save(); renderQuiz();
   if(S.mode!=='exam' && ok && S.pos<S.list.length-1){ setTimeout(()=>{ if(S.view==='quiz') go(1); }, 620); }
 }
@@ -1419,6 +1456,8 @@ function renderMe(){
         || '<div class="empty" style="padding:16px">还没有记录，做题或交卷后会自动记在这里</div>'}
     </div>
     <div class="list"><div class="list-h">数据</div>
+      <div class="row" id="expAll"><div class="l">导出全部进度（JSON 备份）</div><div class="r">含错题 · 笔记 · 复习 ›</div></div>
+      <div class="row" id="impAll"><div class="l">导入进度（换设备恢复）</div><div class="r">会覆盖当前进度 ›</div></div>
       <div class="row" id="expErr"><div class="l">导出累积错题（Excel/CSV）</div><div class="r">${Object.values(store.errs||{}).reduce((a,m)=>a+Object.keys(m).length,0)} 题 ›</div></div>
       <div class="row" id="clearHist"><div class="l" style="color:var(--red)">清空练习记录</div><div class="r">›</div></div>
       <div class="row" id="clearWrong"><div class="l" style="color:var(--red)">清空待消除错题</div><div class="r">›</div></div>
@@ -1433,6 +1472,8 @@ function renderMe(){
   document.querySelectorAll('#main [data-font]').forEach(b=>b.onclick=()=>{ st.font=+b.dataset.font; save(); applyTheme(); renderMe(); });
   document.querySelectorAll('#main [data-goal]').forEach(b=>b.onclick=()=>{
     st.goal=Math.max(10, Math.min(200, st.goal + (+b.dataset.goal))); save(); renderMe(); });
+  $('#expAll').onclick=exportProgress;
+  $('#impAll').onclick=importProgress;
   $('#expErr').onclick=()=>{
     const rows=[['单元','题型','题号','题干','选项','正确答案','做错次数']];
     BANK.sets.forEach(s=>{
@@ -1580,16 +1621,15 @@ function renderSearch(){
   const hl = (txt)=>{
     let t = txt.length>110 ? txt.slice(0,110)+'…' : txt;
     let h = esc(t);
-    const kw = S.search.trim();
-    if(kw){
-      const ek = esc(kw);
-      if(ek) h = h.split(ek).join('<mark>'+ek+'</mark>');
-    }
+    S.search.trim().split(/\s+/).filter(Boolean).map(esc).forEach(function(p){
+      if(p) h = h.split(p).join('<mark>'+p+'</mark>');
+    });
     return h;
   };
 
   const doSearch = ()=>{
     const kw=S.search.trim();
+    const toks=kw.split(/\s+/).filter(Boolean);
     const wantSubj = typeFilter==='all' || typeFilter==='subj';
     const wantObj  = typeFilter!=='subj';
     if(!kw && setFilter==='all' && typeFilter==='all'){ $('#results').innerHTML = `<div class="empty">输入关键词，或点上面的题型 / 章节筛选</div>`; return; }
@@ -1599,7 +1639,7 @@ function renderSearch(){
         if(setFilter!=='all' && s.id!==setFilter) return;
         s.questions.forEach(q=>{
           if(typeFilter!=='all' && typeFilter!=='subj' && q.type!==typeFilter) return;
-          if(kw && !(q.stem.includes(kw) || Object.values(q.options).some(v=>String(v).includes(kw)))) return;
+          if(kw && !toks.every(t=>(q.stem.includes(t) || Object.values(q.options).some(v=>String(v).includes(t)) || String(q.explanation||'').includes(t) || noteOf(s.id,q.n).includes(t)))) return;
           out.push({s,q});
         });
       });
@@ -1607,7 +1647,7 @@ function renderSearch(){
     let subs=[];
     if(wantSubj && setFilter==='all'){
       SUBJECTIVE.forEach(x=>{
-        if(kw && !(x.s.includes(kw) || String(x.a).includes(kw))) return;
+        if(kw && !toks.every(t=>(x.s.includes(t) || String(x.a).includes(t)))) return;
         subs.push(x);
       });
     }
@@ -1682,6 +1722,371 @@ document.addEventListener('keydown', e=>{
     if('ABCDE'.includes(k) && q.options[k]) answer(k);
   }
 });
+
+
+/* ================= 增强功能：今日复习 / 筛选练习 / 笔记 / 薄弱分析 / 备份 ================= */
+let VSET_TMP = null;   // 自定义题组（筛选练习、今日复习）的临时集合
+
+function addDays(k){ const d=new Date(); d.setDate(d.getDate()+k); return todayKey(d); }
+const RV_DAYS=[1,3,7,15,30];
+function rvKey(sid,n){ return sid+':'+n; }
+function rvSide(sid,n){ return String(sid).slice(0,2)==='__' ? (QOWNER[n]||sid) : sid; }
+function rvStore(){ return store.review || (store.review={}); }
+function noteStore(){ return store.notes || (store.notes={}); }
+function noteOf(sid,n){ const s=rvSide(sid,n); return (store.notes||{})[rvKey(s,n)]||''; }
+
+/* 复习队列：答错入队（今天到期），之后每答对一次往后推 1/3/7/15/30 天，推满即出队 */
+function rvBump(sid,n,ok){
+  sid = rvSide(sid,n);
+  const m=rvStore(), k=rvKey(sid,n), e=m[k];
+  if(ok){
+    if(!e) return;
+    const st=(e.s||0)+1;
+    if(st>RV_DAYS.length){ delete m[k]; return; }
+    m[k]={s:st, d:addDays(RV_DAYS[st-1])};
+  } else {
+    m[k]={s:e?(e.s||0):0, d:todayKey()};
+  }
+}
+function rvDueCount(){
+  const m=store.review||{}, t=todayKey(); let c=0;
+  Object.keys(m).forEach(k=>{ if(String(m[k].d||'')<=t) c++; });
+  return c;
+}
+function rvTotal(){ return Object.keys(store.review||{}).length; }
+function rvDueList(){
+  const m=store.review||{}, t=todayKey(), out=[];
+  Object.keys(m).forEach(k=>{
+    if(String(m[k].d||'')>t) return;
+    const p=k.split(':'), sid=p[0], n=p[1];
+    const set=getSet(sid); if(!set) return;
+    const q=set.questions.find(x=>String(x.n)===n);
+    if(q) out.push({sid:sid, q:q, step:m[k].s||0});
+  });
+  return out;
+}
+
+/* 用任意题组开一次练习：作答照旧写回题目所属章节，进度/错题/收藏都不走样 */
+function startCustom(title, list, ownerMap){
+  if(!list.length){ toast('没有符合条件的题目'); return; }
+  const om = ownerMap || {};
+  list.forEach(q=>{
+    const own = om[q.n] || QOWNER[q.n];
+    if(!own) return;
+    QOWNER[q.n] = own;
+    const m = store.records[own];
+    if(m) delete m[q.n];
+  });
+  save();
+  VSET_TMP = {id:'__tmp', paper:'自定义', subject:title, questions:list};
+  startSession('__tmp','practice',list);
+  S.fromWrong = true;
+}
+function startReview(){
+  const due=rvDueList();
+  if(!due.length){ toast('今天没有待复习的题目'); return; }
+  const om={}; const list=[];
+  due.forEach(x=>{ list.push(x.q); om[x.q.n]=x.sid; });
+  list.sort((a,b)=>a.n-b.n);
+  startCustom('今日复习 · '+list.length+' 题', list, om);
+}
+
+/* ---------- 筛选练习 ---------- */
+function fltState(){ return S.flt || (S.flt={kw:'', range:'all', type:'all', set:'all', limit:50}); }
+function filterPool(){
+  const f=fltState();
+  const toks=(f.kw||'').trim().split(/\s+/).filter(Boolean);
+  const out=[];
+  BANK.sets.forEach(s=>{
+    if(f.set!=='all' && s.id!==f.set) return;
+    const rc=store.records[s.id]||{};
+    s.questions.forEach(q=>{
+      if(f.type!=='all' && q.type!==f.type) return;
+      const r=rc[q.n];
+      const done = r && r.ok!==null && r.ok!==undefined;
+      if(f.range==='todo' && done) return;
+      if(f.range==='wrong' && !((store.wrong[s.id]||{})[q.n])) return;
+      if(f.range==='errs' && !(((store.errs||{})[s.id]||{})[q.n])) return;
+      if(f.range==='mark' && !((store.marks[s.id]||{})[q.n])) return;
+      if(f.range==='note' && !noteOf(s.id,q.n)) return;
+      if(toks.length){
+        const hay = q.stem+' '+Object.values(q.options||{}).join(' ')+' '+(q.explanation||'')+' '+noteOf(s.id,q.n);
+        if(!toks.every(t=>hay.indexOf(t)>=0)) return;
+      }
+      out.push({s:s, q:q});
+    });
+  });
+  return out;
+}
+function renderFilter(){
+  S.view='filter';
+  topbar('筛选练习', {back:renderHome});
+  const f=fltState();
+  const types=[{id:'all',name:'全部题型'}]
+    .concat([['single','单选'],['multi','多选'],['judge','判断']].filter(t=>BANK.sets.some(s=>s.questions.some(q=>q.type===t[0]))))
+    .map(t=>Array.isArray(t)?{id:t[0],name:t[1]}:t);
+  const ranges=[{id:'all',name:'全部题目'},{id:'todo',name:'未做'},{id:'wrong',name:'待消除错题'},
+    {id:'errs',name:'累积错题'},{id:'mark',name:'收藏'},{id:'note',name:'有笔记'}];
+  const limits=[20,50,100,'all'];
+  $('#main').innerHTML = `<div style="padding-top:10px">
+    <input class="sinput" id="fkw" placeholder="关键词（多个词用空格分隔，需同时包含）" value="${esc(f.kw)}">
+    <div class="list"><div class="list-h">范围</div>
+      <div class="chips" style="padding:12px 16px 14px">${ranges.map(r=>`<button class="chip ${f.range===r.id?'on':''}" data-fr="${r.id}">${r.name}</button>`).join('')}</div>
+    </div>
+    <div class="list"><div class="list-h">题型与章节</div>
+      <div class="chips" style="padding:12px 16px 6px">${types.map(t=>`<button class="chip ${f.type===t.id?'on':''}" data-ft="${t.id}">${t.name}</button>`).join('')}</div>
+      <div style="padding:6px 16px 14px"><select id="fset" style="width:100%;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--text);padding:0 10px;font-size:13.5px">
+        <option value="all" ${f.set==='all'?'selected':''}>全部章节（共 ${BANK.sets.length} 章）</option>
+        ${BANK.sets.map(s=>`<option value="${s.id}" ${f.set===s.id?'selected':''}>${esc(s.subject)}</option>`).join('')}
+      </select></div>
+    </div>
+    <div class="list"><div class="list-h">本次题量</div>
+      <div class="chips" style="padding:12px 16px 14px">${limits.map(l=>`<button class="chip ${f.limit===l?'on':''}" data-fl="${l}">${l==='all'?'全部':'前 '+l+' 题'}</button>`).join('')}</div>
+    </div>
+    <div class="overall"><div class="oh"><span>符合条件</span><b style="margin-left:auto" id="fcount">0 题</b></div>
+      <button class="btn primary" id="fgo" style="width:100%;margin-top:12px">开始刷题</button>
+      <button class="btn" id="freset" style="width:100%;margin-top:9px">重置条件</button>
+    </div>
+    <div class="hint">筛选只针对客观题（单选 / 多选 / 判断）；简答题在首页「简答题 · 专项」里练。关键词会同时匹配题干、选项、解析和你自己的笔记。</div>
+  </div>`;
+  $('#bottom').style.display='none';
+  const upd=()=>{ const n=filterPool().length; const el=$('#fcount'); if(el) el.textContent=n+' 题'; };
+  $('#fkw').addEventListener('input', e=>{ f.kw=e.target.value; upd(); });
+  document.querySelectorAll('[data-fr]').forEach(b=>b.onclick=()=>{
+    f.range=b.dataset.fr;
+    document.querySelectorAll('[data-fr]').forEach(x=>x.classList.toggle('on', x===b)); upd();
+  });
+  document.querySelectorAll('[data-ft]').forEach(b=>b.onclick=()=>{
+    f.type=b.dataset.ft;
+    document.querySelectorAll('[data-ft]').forEach(x=>x.classList.toggle('on', x===b)); upd();
+  });
+  document.querySelectorAll('[data-fl]').forEach(b=>b.onclick=()=>{
+    const v=b.dataset.fl; f.limit = v==='all' ? 'all' : +v;
+    document.querySelectorAll('[data-fl]').forEach(x=>x.classList.toggle('on', x===b)); upd();
+  });
+  const fs=$('#fset'); if(fs) fs.onchange=()=>{ f.set=fs.value; upd(); };
+  $('#fgo').onclick=()=>{
+    const pool=filterPool();
+    if(!pool.length){ toast('没有符合条件的题目'); return; }
+    const n = f.limit==='all' ? pool.length : Math.min(pool.length, f.limit);
+    const pick=pool.slice(0,n);
+    const om={}; pick.forEach(x=>{ om[x.q.n]=x.s.id; });
+    startCustom('筛选练习 · '+pick.length+' 题', pick.map(x=>x.q), om);
+  };
+  $('#freset').onclick=()=>{ S.flt={kw:'',range:'all',type:'all',set:'all',limit:50}; renderFilter(); };
+  upd();
+}
+
+/* ---------- 题目笔记 ---------- */
+function openNoteSheet(sid,n){
+  const own=rvSide(sid,n);
+  const cur=noteOf(own,n);
+  openSheet(`<div class="sheet-h"><h3>题目笔记 · 第 ${n} 题</h3><button class="icon-btn" id="shClose">✕</button></div>
+    <div style="padding:14px 16px 22px">
+      <textarea id="noteTa" placeholder="记下这道题的易错点、记忆口诀、选项区别…" style="width:100%;height:150px;border-radius:14px;border:1.5px solid var(--line);background:var(--card2);color:var(--text);padding:12px;font-size:14px;line-height:1.7;resize:vertical;font-family:inherit">${esc(cur)}</textarea>
+      <div style="display:flex;gap:10px;margin-top:12px">
+        <button class="btn" id="noteDel" ${cur?'':'disabled style="opacity:.45"'}>删除</button>
+        <button class="btn primary" id="noteSave">保存</button>
+      </div>
+      <div class="hint">笔记只存在本机浏览器，跟着「进度备份」一起导出。</div>
+    </div>`, ()=>{
+      const back=()=>{ if(S.view==='quiz') renderQuiz(); else if(S.view==='notes') renderNotes(); };
+      $('#noteSave').onclick=()=>{
+        const v=$('#noteTa').value.trim(), m=noteStore(), k=rvKey(own,n);
+        if(v) m[k]=v; else delete m[k];
+        save(); closeSheet(); toast(v?'笔记已保存':'笔记已删除'); back();
+      };
+      $('#noteDel').onclick=()=>{
+        const m=noteStore(); delete m[rvKey(own,n)];
+        save(); closeSheet(); toast('笔记已删除'); back();
+      };
+    });
+}
+function renderNotes(){
+  S.view='notes';
+  topbar('我的笔记', {back:renderHome});
+  const arr=[];
+  Object.keys(store.notes||{}).forEach(k=>{
+    const p=k.split(':'), sid=p[0], n=p[1];
+    const set=getSet(sid); if(!set) return;
+    const q=set.questions.find(x=>String(x.n)===n); if(!q) return;
+    arr.push({sid:sid, set:set, q:q, txt:store.notes[k]});
+  });
+  arr.sort((a,b)=>b.q.n-a.q.n);
+  if(!arr.length){
+    $('#main').innerHTML=`<div class="empty">还没有笔记<br><span style="font-size:12.5px">做题时点底部的 ✎ 就能给这道题写笔记</span></div>`;
+    $('#bottom').style.display='none'; return;
+  }
+  $('#main').innerHTML = `<div style="padding-top:10px">
+    <div class="overall"><div class="oh"><span>共 ${arr.length} 条笔记</span><b style="margin-left:auto">${new Set(arr.map(x=>x.sid)).size} 个章节</b></div>
+      <button class="btn primary" id="nTrain" style="width:100%;margin-top:12px">练这些题（${arr.length}）</button></div>
+    <div class="list">
+      ${arr.map(x=>`<div style="padding:13px 16px;border-bottom:1px solid var(--line)">
+        <div class="meta" style="font-size:11.5px;color:var(--sub);margin-bottom:4px">${esc(x.set.subject)} · ${TYPENAME[x.q.type]||'题目'} · 第 ${x.q.n} 题</div>
+        <div style="font-size:13.5px;line-height:1.6">${esc(x.q.stem).slice(0,80)}${x.q.stem.length>80?'…':''}</div>
+        <div class="note-card" style="margin-top:8px"><b>我的笔记</b><div>${esc(x.txt)}</div></div>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button class="chip" data-nedit="${x.sid}:${x.q.n}">编辑</button>
+          <button class="chip" data-nopen="${x.sid}:${x.q.n}">去做这题</button>
+          <button class="chip" data-ndel="${x.sid}:${x.q.n}" style="margin-left:auto;color:var(--red)">删除</button>
+        </div></div>`).join('')}
+    </div>
+  </div>`;
+  $('#bottom').style.display='none';
+  document.querySelectorAll('[data-nedit]').forEach(b=>b.onclick=()=>{
+    const p=b.dataset.nedit.split(':'); openNoteSheet(p[0], p[1]);
+  });
+  document.querySelectorAll('[data-nopen]').forEach(b=>b.onclick=()=>{
+    const p=b.dataset.nopen.split(':'); const set=getSet(p[0]);
+    const q=set.questions.find(x=>String(x.n)===p[1]);
+    if(q) startCustom('笔记练习 · 第 '+q.n+' 题', [q], {[q.n]:p[0]});
+  });
+  document.querySelectorAll('[data-ndel]').forEach(b=>b.onclick=()=>{
+    const p=b.dataset.ndel.split(':'), m=noteStore();
+    delete m[rvKey(p[0],p[1])]; save(); toast('已删除笔记'); renderNotes();
+  });
+  $('#nTrain').onclick=()=>{
+    const om={}; arr.forEach(x=>{ om[x.q.n]=x.sid; });
+    startCustom('笔记练习 · '+arr.length+' 题', arr.map(x=>x.q), om);
+  };
+}
+
+/* ---------- 薄弱分析 ---------- */
+function renderWeak(){
+  S.view='weak';
+  topbar('薄弱分析', {back:renderHome});
+  const per=[];
+  BANK.sets.forEach(s=>{
+    const arr=Object.values(store.records[s.id]||{}).filter(x=>x&&x.ok!==null&&x.ok!==undefined);
+    const total=s.questions.length;
+    if(!arr.length) return;
+    const ok=arr.filter(x=>x.ok).length;
+    per.push({s:s, a:arr.length, ok:ok, total:total, rate:Math.round(ok/arr.length*100)});
+  });
+  per.sort((a,b)=>a.rate-b.rate || b.a-a.a);
+  const errs=[];
+  BANK.sets.forEach(s=>{
+    const m=(store.errs||{})[s.id]||{};
+    Object.keys(m).forEach(n=>{
+      const q=s.questions.find(x=>String(x.n)===String(n));
+      if(q) errs.push({sid:s.id, s:s, q:q, c:m[n]||1});
+    });
+  });
+  errs.sort((a,b)=>b.c-a.c);
+  const bt={};
+  BANK.sets.forEach(s=>s.questions.forEach(q=>{
+    const r=(store.records[s.id]||{})[q.n];
+    if(!r||r.ok===null||r.ok===undefined) return;
+    const t=bt[q.type]||(bt[q.type]={a:0,ok:0}); t.a++; if(r.ok) t.ok++;
+  }));
+  const tRows=Object.keys(bt).map(k=>({name:TYPENAME[k]||k, a:bt[k].a, ok:bt[k].ok,
+    rate:Math.round(bt[k].ok/bt[k].a*100)})).sort((a,b)=>a.rate-b.rate);
+  const tone=p=>p>=80?'var(--green)':p>=60?'var(--amber)':'var(--red)';
+  const ids=errs.map(x=>x.sid+':'+x.q.n);
+
+  let html = `<div style="padding-top:10px">
+    <div class="hint" style="padding-top:0">全部基于你自己的答题记录，做得越多越准。</div>`;
+
+  html += `<div class="list"><div class="list-h">薄弱章节排行<span style="margin-left:auto;font-size:11.5px;font-weight:600;color:var(--sub)">正确率低 → 高 · 点一下直接练</span></div>`;
+  if(!per.length){
+    html += `<div class="empty" style="padding:26px 0">还没有答题记录，先刷几题吧</div>`;
+  } else {
+    per.slice(0,12).forEach((x,i)=>{
+      html += `<div class="rank" data-wset="${x.s.id}">
+        <span class="n">${i+1}</span>
+        <span class="t">${esc(x.s.subject)}</span>
+        <span class="v" style="color:${tone(x.rate)}">${x.rate}%</span>
+      </div>`;
+    });
+    if(per.length>12) html += `<div class="hint" style="padding:10px 16px">还有 ${per.length-12} 章…</div>`;
+  }
+  html += `</div>`;
+
+  html += `<div class="list"><div class="list-h">反复答错 TOP ${Math.min(20,errs.length||0)}</div>`;
+  if(!errs.length){
+    html += `<div class="empty" style="padding:26px 0">还没有反复答错的题</div>`;
+  } else {
+    if(errs.length>=3){
+      html += `<div style="padding:12px 16px 2px"><button class="btn primary" id="wTrain" style="width:100%">一键训练错得最多的 ${Math.min(20,errs.length)} 题</button></div>`;
+    }
+    errs.slice(0,20).forEach(x=>{
+      html += `<div class="rank" data-wq="${x.sid}:${x.q.n}">
+        <span class="n">${x.c}</span>
+        <span class="t">${esc(x.q.stem).slice(0,34)}${x.q.stem.length>34?'…':''}</span>
+        <span class="v" style="color:var(--red);font-size:12px">错 ${x.c} 次</span>
+      </div>`;
+    });
+  }
+  html += `</div>`;
+
+  html += `<div class="list"><div class="list-h">题型正确率（低 → 高）</div>`;
+  if(!tRows.length){
+    html += `<div class="empty" style="padding:26px 0">还没有数据</div>`;
+  } else {
+    tRows.forEach(x=>{
+      html += `<div class="row"><div class="l">${x.name}<div style="font-size:11.5px;color:var(--muted);font-weight:500;margin-top:2px">答 ${x.a} 题 · 对 ${x.ok} 题</div></div>
+        <div class="r" style="font-weight:700;color:${tone(x.rate)}">${x.rate}%</div></div>`;
+    });
+  }
+  html += `</div>
+    <div class="hint" style="padding-bottom:26px">章节正确率按已答题计算；想更细地筛（指定范围 + 关键词 + 题量），用首页的「筛选练习」。</div>
+  </div>`;
+  $('#main').innerHTML = html;
+  $('#bottom').style.display='none';
+  document.querySelectorAll('[data-wset]').forEach(b=>b.onclick=()=>{
+    const id=b.dataset.wset, set=getSet(id); if(!set) return;
+    const rc=store.records[id]||{};
+    let i=set.questions.findIndex(q=>{ const r=rc[q.n]; return !(r&&r.ok!==null&&r.ok!==undefined); });
+    if(i<0) i=0;
+    startSession(id,'practice',null,i);
+  });
+  document.querySelectorAll('[data-wq]').forEach(b=>b.onclick=()=>{
+    const p=b.dataset.wq.split(':');
+    openQDetail(p[0], p[1], ids, ids.indexOf(b.dataset.wq));
+  });
+  const wt=$('#wTrain'); if(wt) wt.onclick=()=>{
+    const pick=errs.slice(0,20);
+    const om={}; pick.forEach(x=>{ om[x.q.n]=x.sid; });
+    startCustom('薄弱训练 · '+pick.length+' 题', pick.map(x=>x.q), om);
+  };
+}
+
+/* ---------- 进度备份 ---------- */
+function exportProgress(){
+  try{
+    const data={app:LSKEY, v:store.v||3, t:Date.now(), store:store};
+    const blob=new Blob([JSON.stringify(data)],{type:'application/json'});
+    const d=new Date(), p=n=>String(n).padStart(2,'0');
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download='刷题进度_'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'.json';
+    document.body.appendChild(a); a.click();
+    setTimeout(()=>{ try{ URL.revokeObjectURL(a.href); a.remove(); }catch(e){} },1000);
+    toast('已导出进度备份');
+  }catch(e){ toast('当前浏览器不支持导出'); }
+}
+function importProgress(){
+  try{
+    const inp=document.createElement('input');
+    inp.type='file'; inp.accept='.json,application/json';
+    inp.onchange=()=>{
+      const f=inp.files&&inp.files[0]; if(!f) return;
+      const rd=new FileReader();
+      rd.onload=()=>{
+        try{
+          const o=JSON.parse(rd.result);
+          const s=o&&o.store?o.store:o;
+          if(!s||!s.records) throw new Error('bad');
+          if(!confirm('导入会覆盖当前全部进度（做题记录、错题、收藏、笔记、复习队列、目标），确定吗？')) return;
+          store=Object.assign(defaults(), s);
+          save(); applyTheme(); toast('已导入进度'); renderMe();
+        }catch(e){ toast('文件格式不对，请选导出的 JSON'); }
+      };
+      rd.readAsText(f);
+    };
+    inp.click();
+  }catch(e){ toast('当前浏览器不支持导入'); }
+}
 
 /* 启动 */
 applyTheme();
