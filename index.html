@@ -369,6 +369,7 @@ mark{background:var(--amber-soft);color:inherit;border-radius:3px;padding:0 1px}
 .rank .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rank .v{font-weight:700;flex:0 0 auto}
 .rank:last-child{border-bottom:0}
+.overall .btn{border:1px solid var(--line);background:var(--card)}
 @media(max-width:560px){.qgrid{grid-template-columns:repeat(2,1fr)}}
 
 </style>
@@ -2009,9 +2010,9 @@ function renderWeak(){
     if(errs.length>=3){
       html += `<div style="padding:12px 16px 2px"><button class="btn primary" id="wTrain" style="width:100%">一键训练错得最多的 ${Math.min(20,errs.length)} 题</button></div>`;
     }
-    errs.slice(0,20).forEach(x=>{
+    errs.slice(0,20).forEach((x,bi)=>{
       html += `<div class="rank" data-wq="${x.sid}:${x.q.n}">
-        <span class="n">${x.c}</span>
+        <span class="n">${bi+1}</span>
         <span class="t">${esc(x.q.stem).slice(0,34)}${x.q.stem.length>34?'…':''}</span>
         <span class="v" style="color:var(--red);font-size:12px">错 ${x.c} 次</span>
       </div>`;
