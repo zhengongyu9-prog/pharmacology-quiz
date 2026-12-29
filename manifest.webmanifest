@@ -1,0 +1,19 @@
+{
+  "name": "药理学刷题",
+  "short_name": "药理刷题",
+  "description": "药理学刷题：支持离线缓存、滑动切屏、闪卡背题与跨单元模拟卷。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f5fd",
+  "theme_color": "#0e8a5f",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
